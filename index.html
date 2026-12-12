@@ -15,17 +15,16 @@ body{background:radial-gradient(ellipse at center,#07203a 0%,#020b14 75%);color:
 #ora{color:#a9ecff;margin-top:.5em}
 body[data-stato="parla"] #stato{color:#ffc450}
 body[data-stato="ascolto"] #stato{color:#5affbe}
-#pannello{position:fixed;z-index:2;display:flex;flex-direction:column;left:12px;right:12px;top:var(--top,300px);bottom:12px}
-@media (orientation:landscape){#pannello{left:auto;right:16px;top:16px;bottom:16px;width:min(46vw,560px)}}
-#chat{flex:1;min-height:80px;overflow-y:auto;padding:12px;margin-bottom:10px;border:1px solid rgba(0,212,255,.4);border-radius:14px;background:rgba(2,14,24,.6);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 0 25px rgba(0,212,255,.15),inset 0 0 25px rgba(0,212,255,.06)}
-.msg{margin:8px 0;padding:10px 14px;border-radius:12px;line-height:1.4;white-space:pre-wrap;max-width:90%}
+#pannello{position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:12px;width:min(94vw,760px);display:flex;flex-direction:column}
+#chat{height:var(--ch,110px);flex:none;overflow-y:auto;padding:10px;margin-bottom:8px;border:1px solid rgba(0,212,255,.4);border-radius:12px;background:rgba(2,14,24,.65);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 0 25px rgba(0,212,255,.15),inset 0 0 25px rgba(0,212,255,.06);font-size:14px}
+.msg{margin:6px 0;padding:7px 11px;border-radius:10px;line-height:1.35;white-space:pre-wrap;max-width:92%}
 .tu{margin-left:auto;background:rgba(10,60,90,.55);border:1px solid rgba(0,212,255,.35);text-align:right}
 .jarvis{background:rgba(4,30,46,.6);border:1px solid rgba(0,212,255,.25)}
 #riga{display:flex;gap:8px;width:100%}
-input{background:rgba(4,20,31,.85);color:#cfefff;border:1px solid rgba(0,212,255,.45);border-radius:10px;padding:12px;font-size:16px}
+input{background:rgba(4,20,31,.85);color:#cfefff;border:1px solid rgba(0,212,255,.45);border-radius:10px;padding:10px;font-size:16px}
 #testo{flex:1;min-width:0}
-button{background:#00d4ff;color:#02202e;border:0;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:bold;box-shadow:0 0 14px rgba(0,212,255,.5)}
-details{width:100%;margin-top:10px;font-size:14px}
+button{background:#00d4ff;color:#02202e;border:0;border-radius:10px;padding:10px 14px;font-size:16px;font-weight:bold;box-shadow:0 0 14px rgba(0,212,255,.5)}
+details{width:100%;margin-top:6px;font-size:13px}
 details input{width:100%;margin-top:8px}
 </style>
 </head>
@@ -65,6 +64,8 @@ let inAscolto=false;
 let staParlando=false;
 let occupato=false;
 let idParla=0;
+let ultimaLat=0;
+let dataStr="";
 
 function leggi(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}
 function salva(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -188,6 +189,7 @@ async function invia(){
   aggiungi("tu",domanda);
   storia.push({role:"user",parts:[{text:domanda}]});
   const attesa=aggiungi("jarvis","...");
+  const t0=performance.now();
   try{
     const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+modello+":generateContent",{
       method:"POST",
@@ -198,6 +200,7 @@ async function invia(){
       })
     });
     const dati=await r.json();
+    ultimaLat=Math.round(performance.now()-t0);
     if(!r.ok){throw new Error((dati.error&&dati.error.message)||("Errore "+r.status));}
     const risposta=dati.candidates[0].content.parts.map(function(p){return p.text||""}).join("");
     attesa.textContent=risposta;
@@ -212,7 +215,10 @@ async function invia(){
 }
 document.getElementById("vai").onclick=function(){sblocca();invia();};
 testo.addEventListener("keydown",function(e){if(e.key==="Enter"){sblocca();invia();}});
-function aggiorna(){document.getElementById("ora").textContent=new Date().toLocaleTimeString("it-IT");}
+function aggiorna(){
+  document.getElementById("ora").textContent=new Date().toLocaleTimeString("it-IT");
+  dataStr=new Date().toLocaleDateString("it-IT",{weekday:"short",day:"numeric",month:"short"}).toUpperCase();
+}
 aggiorna();setInterval(aggiorna,1000);
 aggiungi("jarvis","Buongiorno. Sono Jarvis. Come posso aiutarla?");
 
@@ -223,15 +229,17 @@ const centroEl=document.getElementById("centro");
 const TWO=6.2832;
 let W=0,H=0,lw=0,lorient=null;
 let C={x:0,y:0},R=100,D=140;
-let g1={x:60,y:60},g2={x:300,y:60};
-let nodi=[],impulsi=[];
+let L={lati:false,rigaY:0,xl0:0,xl1:0,xr0:0,xr1:0};
+let nodi=[],impulsi=[],storiaAtt=[];
 let flash=0;
+let nf=0;
 let stato="riposo";
 let statoVisto="";
 const colori={riposo:"0,212,255",ascolto:"90,255,190",pensa:"0,212,255",parla:"255,196,80"};
 const attivita={riposo:0.04,ascolto:0.13,pensa:0.4,parla:0.22};
 const entrata={riposo:0.5,ascolto:0.9,pensa:0.5,parla:0.1};
 const velLuci={riposo:0.0015,ascolto:0.004,pensa:0.009,parla:0.006};
+const ampiezza={riposo:2,ascolto:12,pensa:8,parla:18};
 const etichette={riposo:"SISTEMI OPERATIVI",ascolto:"IN ASCOLTO",pensa:"ELABORAZIONE",parla:"RISPOSTA IN CORSO"};
 
 function ridimensiona(forza){
@@ -242,21 +250,23 @@ function ridimensiona(forza){
   const dpr=window.devicePixelRatio||1;
   cv.width=W*dpr;cv.height=H*dpr;
   cx.setTransform(dpr,0,0,dpr,0,0);
-  if(land){
-    const pw=Math.min(W*0.46,560);
-    const area=W-pw-32;
-    R=Math.min(H*0.27,area/2/1.35);
-    C={x:area/2+8,y:H/2};
-    g1={x:50,y:50};
-    g2={x:area-30,y:50};
-    document.documentElement.style.setProperty("--top","16px");
-  }else{
-    R=Math.min(W*0.27,H*0.13);
-    C={x:W/2,y:R*1.35+14};
-    g1={x:62,y:62};
-    g2={x:W-62,y:62};
-    document.documentElement.style.setProperty("--top",Math.round(C.y+R*1.35+10)+"px");
-  }
+  const chatH=Math.round(Math.min(150,Math.max(80,H*0.15)));
+  document.documentElement.style.setProperty("--ch",chatH+"px");
+  const pannelloAlto=chatH+108;
+  const rigaH=64;
+  const libero=H-pannelloAlto-rigaH-8;
+  if(land){R=Math.min(libero/2/1.35,(W/2-250)/1.3);}
+  else{R=Math.min(libero/2/1.35,W*0.32);}
+  R=Math.max(R,60);
+  const blocco=2.7*R+rigaH;
+  const y0=Math.max(4,(H-pannelloAlto-blocco)/2);
+  C={x:W/2,y:y0+1.35*R};
+  L.rigaY=C.y+1.35*R+rigaH/2;
+  L.xl0=24;
+  L.xl1=C.x-1.45*R-16;
+  L.xr0=C.x+1.45*R+16;
+  L.xr1=W-24;
+  L.lati=land&&R>=110&&(L.xl1-L.xl0)>=170;
   centroEl.style.left=C.x+"px";
   centroEl.style.top=C.y+"px";
   document.getElementById("titolo").style.fontSize=(R*0.12)+"px";
@@ -298,6 +308,30 @@ function posImp(m){
   const s=(m.k===0)?m.p:1-m.p;
   const u=1-s;
   return [u*u*a.x+2*u*s*a.mx+s*s*a.ex,u*u*a.y+2*u*s*a.my+s*s*a.ey];
+}
+
+function scrivi(s,x,y,px,colore,allin,grassetto){
+  cx.font=(grassetto?"bold ":"")+px+"px Helvetica,Arial,sans-serif";
+  cx.fillStyle=colore;
+  cx.textAlign=allin||"left";
+  cx.textBaseline="middle";
+  cx.fillText(s,x,y);
+}
+function piastra(x,y,w,h){
+  cx.fillStyle="rgba(2,14,24,0.55)";
+  cx.fillRect(x,y,w,h);
+  cx.strokeStyle="rgba(0,212,255,0.3)";
+  cx.lineWidth=1;
+  cx.strokeRect(x,y,w,h);
+}
+function gauge(gx,gy,r,frac,valore,etichetta,col){
+  cx.lineWidth=3;
+  cx.strokeStyle="rgba(0,212,255,0.25)";
+  cx.beginPath();cx.arc(gx,gy,r,0,TWO);cx.stroke();
+  cx.strokeStyle="rgba("+col+",0.95)";
+  cx.beginPath();cx.arc(gx,gy,r,-1.5708,-1.5708+TWO*Math.max(0.02,Math.min(1,frac)));cx.stroke();
+  scrivi(valore,gx,gy,Math.round(r*0.7),"rgba(200,245,255,0.95)","center",true);
+  if(etichetta){scrivi(etichetta,gx,gy+r+12,10,"rgba(90,214,255,0.85)","center",false);}
 }
 
 function disegnaReattore(t,col){
@@ -371,24 +405,90 @@ function disegnaReattore(t,col){
   cx.restore();
 }
 
-function gauge(g,frac,valore,etichetta,col){
-  const r=26;
-  cx.lineWidth=3;
-  cx.strokeStyle="rgba(0,212,255,0.25)";
-  cx.beginPath();cx.arc(g.x,g.y,r,0,TWO);cx.stroke();
-  cx.strokeStyle="rgba("+col+",0.95)";
-  cx.beginPath();cx.arc(g.x,g.y,r,-1.5708,-1.5708+TWO*frac);cx.stroke();
-  cx.fillStyle="rgba(200,245,255,0.95)";
-  cx.font="bold 18px Helvetica,Arial,sans-serif";
-  cx.textAlign="center";
-  cx.textBaseline="middle";
-  cx.fillText(valore,g.x,g.y);
-  cx.font="10px Helvetica,Arial,sans-serif";
-  cx.fillStyle="rgba(90,214,255,0.8)";
-  cx.fillText(etichetta,g.x,g.y+r+12);
+function disegnaDati(t,col,sec){
+  const nm=chat.children.length;
+  if(L.lati){
+    const lx0=L.xl0,lw2=L.xl1-L.xl0;
+    const rx0=L.xr0,rw=L.xr1-L.xr0;
+    const gr=Math.max(26,Math.min(44,lw2*0.15));
+    const ys=[C.y-R*0.85,C.y-R*0.15,C.y+R*0.55];
+    cx.strokeStyle="rgba(0,212,255,0.28)";
+    cx.lineWidth=1;
+    for(let k=0;k<3;k++){
+      const dy=ys[k]-C.y;
+      const half=Math.sqrt(Math.max(0,R*1.28*R*1.28-dy*dy));
+      cx.beginPath();cx.moveTo(L.xl1,ys[k]);cx.lineTo(C.x-half,ys[k]);cx.stroke();
+      cx.beginPath();cx.moveTo(L.xr0,ys[k]);cx.lineTo(C.x+half,ys[k]);cx.stroke();
+    }
+    const testoCol="rgba(150,230,255,0.9)";
+    const titoloCol="rgba(90,214,255,0.8)";
+    /* sinistra 1: orologio */
+    piastra(lx0,ys[0]-gr-8,lw2,gr*2+16);
+    gauge(lx0+gr+12,ys[0],gr,sec/60,(sec<10?"0":"")+sec,null,col);
+    scrivi("OROLOGIO",lx0+gr*2+28,ys[0]-14,11,titoloCol,"left",false);
+    scrivi(dataStr,lx0+gr*2+28,ys[0]+6,14,testoCol,"left",true);
+    /* sinistra 2: attivita rete */
+    piastra(lx0,ys[1]-50,lw2,100);
+    scrivi("ATTIVITA RETE",lx0+10,ys[1]-37,11,titoloCol,"left",false);
+    const nbar=storiaAtt.length;
+    const bw=(lw2-20)/24;
+    for(let k=0;k<nbar;k++){
+      const hh=Math.max(2,Math.min(1,storiaAtt[k]/60)*54);
+      cx.fillStyle="rgba("+col+",0.8)";
+      cx.fillRect(lx0+10+k*bw,ys[1]+42-hh,bw-2,hh);
+    }
+    /* sinistra 3: sistema */
+    piastra(lx0,ys[2]-48,lw2,96);
+    scrivi("SISTEMA",lx0+10,ys[2]-36,11,titoloCol,"left",false);
+    scrivi("RETE  "+(navigator.onLine?"ONLINE":"OFFLINE"),lx0+10,ys[2]-12,13,testoCol,"left",false);
+    scrivi("MODELLO  "+modelloEl.value.trim().slice(0,22),lx0+10,ys[2]+10,13,testoCol,"left",false);
+    scrivi("CHIAVE  "+(chiaveEl.value.trim()?"IMPOSTATA":"MANCANTE"),lx0+10,ys[2]+32,13,testoCol,"left",false);
+    /* destra 1: messaggi */
+    piastra(rx0,ys[0]-gr-8,rw,gr*2+16);
+    gauge(rx0+rw-gr-12,ys[0],gr,(nm%10)/10,String(nm),null,col);
+    scrivi("MESSAGGI",rx0+rw-gr*2-28,ys[0]-14,11,titoloCol,"right",false);
+    scrivi("IN CHAT",rx0+rw-gr*2-28,ys[0]+6,14,testoCol,"right",true);
+    /* destra 2: segnale */
+    piastra(rx0,ys[1]-50,rw,100);
+    scrivi("SEGNALE",rx0+10,ys[1]-37,11,titoloCol,"left",false);
+    const amp=ampiezza[stato];
+    cx.strokeStyle="rgba("+col+",0.9)";
+    cx.lineWidth=1.5;
+    cx.beginPath();
+    const np=60;
+    for(let k=0;k<=np;k++){
+      const px=rx0+10+(rw-20)*k/np;
+      const env=Math.sin(k/np*3.1416);
+      const py=ys[1]+12+Math.sin(k*0.55+t*0.012)*amp*env*(0.6+0.4*Math.sin(k*1.3-t*0.02));
+      if(k===0){cx.moveTo(px,py);}else{cx.lineTo(px,py);}
+    }
+    cx.stroke();
+    /* destra 3: stato */
+    piastra(rx0,ys[2]-48,rw,96);
+    scrivi("STATO",rx0+10,ys[2]-36,11,titoloCol,"left",false);
+    scrivi("MICROFONO  "+(ascoltoAttivo?(inAscolto?"IN ASCOLTO":"ATTIVO"):"SPENTO"),rx0+10,ys[2]-12,13,testoCol,"left",false);
+    scrivi("VOCE  "+(voceOn?"ATTIVA":"SPENTA"),rx0+10,ys[2]+10,13,testoCol,"left",false);
+    scrivi("LATENZA  "+(ultimaLat?ultimaLat+" ms":"-"),rx0+10,ys[2]+32,13,testoCol,"left",false);
+  }else{
+    gauge(36,40,22,sec/60,(sec<10?"0":"")+sec,"SEC",col);
+    gauge(W-36,40,22,(nm%10)/10,String(nm),"MSG",col);
+  }
+  /* riga sotto il cerchio */
+  const voci=[
+    ["NEURONI",String(nodi.length),nodi.length/85],
+    ["IMPULSI",String(impulsi.length),impulsi.length/60],
+    ["LATENZA",ultimaLat?String(ultimaLat):"-",ultimaLat/3000],
+    ["RETE",navigator.onLine?"ON":"OFF",navigator.onLine?1:0.1]
+  ];
+  const sp=Math.min(120,W/5);
+  const x0=C.x-sp*1.5;
+  for(let k=0;k<4;k++){
+    gauge(x0+sp*k,L.rigaY-8,17,voci[k][2],voci[k][1],voci[k][0],col);
+  }
 }
 
 function frame(t){
+  nf++;
   if(staParlando){stato="parla";}
   else if(occupato){stato="pensa";}
   else if(inAscolto){stato="ascolto";}
@@ -397,6 +497,10 @@ function frame(t){
     statoVisto=stato;
     document.body.setAttribute("data-stato",stato);
     document.getElementById("stato").textContent=etichette[stato];
+  }
+  if(nf%8===0){
+    storiaAtt.push(impulsi.length);
+    if(storiaAtt.length>24){storiaAtt.shift();}
   }
   const col=colori[stato];
   cx.clearRect(0,0,W,H);
@@ -474,9 +578,7 @@ function frame(t){
     n.fl*=0.92;
   }
   disegnaReattore(t,col);
-  const sec=new Date().getSeconds();
-  gauge(g1,sec/60,(sec<10?"0":"")+sec,"SEC",col);
-  gauge(g2,(chat.children.length%10)/10,String(chat.children.length),"MSG",col);
+  disegnaDati(t,col,new Date().getSeconds());
   flash*=0.93;
   requestAnimationFrame(frame);
 }
