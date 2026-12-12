@@ -5,20 +5,92 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jarvis</title>
 <style>
-body{margin:0;height:100vh;background:#020b14;color:#7fdbff;font-family:Helvetica,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.core{width:180px;height:180px;border-radius:50%;border:4px solid #00d4ff;box-shadow:0 0 40px #00d4ff,inset 0 0 40px #00d4ff;animation:pulse 3s infinite ease-in-out}
-@keyframes pulse{50%{transform:scale(1.08);box-shadow:0 0 70px #00d4ff,inset 0 0 60px #00d4ff}}
-h1{letter-spacing:8px;font-weight:300;margin-top:40px}
-#ora{font-size:28px}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#020b14;color:#7fdbff;font-family:Helvetica,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px}
+.core{width:90px;height:90px;border-radius:50%;border:3px solid #00d4ff;box-shadow:0 0 30px #00d4ff,inset 0 0 30px #00d4ff;animation:pulse 3s infinite ease-in-out}
+@keyframes pulse{50%{transform:scale(1.08)}}
+h1{letter-spacing:6px;font-weight:300;margin:16px 0 4px}
+#ora{font-size:18px;margin-bottom:12px}
+#chat{width:100%;max-width:700px;overflow-y:auto;border:1px solid #0a4a66;border-radius:12px;padding:12px;margin-bottom:12px;height:45vh}
+.msg{margin:8px 0;padding:10px 14px;border-radius:12px;line-height:1.4;white-space:pre-wrap}
+.tu{background:#0a2a3f;text-align:right}
+.jarvis{background:#06202e;border:1px solid #0a4a66}
+#riga{display:flex;gap:8px;width:100%;max-width:700px}
+input{background:#04141f;color:#cfefff;border:1px solid #0a4a66;border-radius:10px;padding:12px;font-size:16px}
+#testo{flex:1}
+button{background:#00d4ff;color:#02202e;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:bold}
+details{width:100%;max-width:700px;margin-top:14px;font-size:14px}
+details input{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
 <div class="core"></div>
 <h1>J.A.R.V.I.S.</h1>
 <div id="ora"></div>
+<div id="chat"></div>
+<div id="riga">
+<input id="testo" placeholder="Parla con Jarvis..." autocomplete="off">
+<button id="vai">Invia</button>
+</div>
+<details>
+<summary>Impostazioni</summary>
+<input id="chiave" type="password" placeholder="Incolla qui la chiave API" autocomplete="off" autocapitalize="off">
+<input id="modello" placeholder="Nome del modello" autocomplete="off" autocapitalize="off">
+</details>
 <script>
+const chat=document.getElementById("chat");
+const testo=document.getElementById("testo");
+const chiaveEl=document.getElementById("chiave");
+const modelloEl=document.getElementById("modello");
+let storia=[];
+function leggi(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}
+function salva(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+chiaveEl.value=leggi("jarvis_chiave","");
+modelloEl.value=leggi("jarvis_modello","gemini-3.5-flash-lite");
+chiaveEl.onchange=function(){salva("jarvis_chiave",chiaveEl.value.trim())};
+modelloEl.onchange=function(){salva("jarvis_modello",modelloEl.value.trim())};
+function aggiungi(classe,t){
+  const d=document.createElement("div");
+  d.className="msg "+classe;
+  d.textContent=t;
+  chat.appendChild(d);
+  chat.scrollTop=chat.scrollHeight;
+  return d;
+}
+async function invia(){
+  const domanda=testo.value.trim();
+  if(!domanda)return;
+  const chiave=chiaveEl.value.trim();
+  const modello=modelloEl.value.trim();
+  if(!chiave){aggiungi("jarvis","Inserisci prima la chiave API nelle Impostazioni qui sotto.");return;}
+  testo.value="";
+  aggiungi("tu",domanda);
+  storia.push({role:"user",parts:[{text:domanda}]});
+  const attesa=aggiungi("jarvis","...");
+  try{
+    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+modello+":generateContent",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":chiave},
+      body:JSON.stringify({
+        systemInstruction:{parts:[{text:"Sei Jarvis, un assistente personale in stile Iron Man. Rispondi sempre in italiano, in modo chiaro e conciso."}]},
+        contents:storia
+      })
+    });
+    const dati=await r.json();
+    if(!r.ok){throw new Error((dati.error&&dati.error.message)||("Errore "+r.status));}
+    const risposta=dati.candidates[0].content.parts.map(function(p){return p.text||""}).join("");
+    attesa.textContent=risposta;
+    storia.push({role:"model",parts:[{text:risposta}]});
+  }catch(e){
+    attesa.textContent="Errore: "+e.message;
+    storia.pop();
+  }
+}
+document.getElementById("vai").onclick=invia;
+testo.addEventListener("keydown",function(e){if(e.key==="Enter")invia();});
 function aggiorna(){document.getElementById("ora").textContent=new Date().toLocaleTimeString("it-IT");}
 aggiorna();setInterval(aggiorna,1000);
+aggiungi("jarvis","Buongiorno. Sono Jarvis. Come posso aiutarla?");
 </script>
 </body>
 </html>
