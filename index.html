@@ -17,8 +17,8 @@ h1{letter-spacing:6px;font-weight:300;margin:16px 0 4px}
 .jarvis{background:#06202e;border:1px solid #0a4a66}
 #riga{display:flex;gap:8px;width:100%;max-width:700px}
 input{background:#04141f;color:#cfefff;border:1px solid #0a4a66;border-radius:10px;padding:12px;font-size:16px}
-#testo{flex:1}
-button{background:#00d4ff;color:#02202e;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:bold}
+#testo{flex:1;min-width:0}
+button{background:#00d4ff;color:#02202e;border:0;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:bold}
 details{width:100%;max-width:700px;margin-top:14px;font-size:14px}
 details input{width:100%;margin-top:8px}
 </style>
@@ -29,26 +29,131 @@ details input{width:100%;margin-top:8px}
 <div id="ora"></div>
 <div id="chat"></div>
 <div id="riga">
+<button id="mic">🎤</button>
 <input id="testo" placeholder="Parla con Jarvis..." autocomplete="off">
+<button id="voce">🔊</button>
 <button id="vai">Invia</button>
 </div>
 <details>
 <summary>Impostazioni</summary>
 <input id="chiave" type="password" placeholder="Incolla qui la chiave API" autocomplete="off" autocapitalize="off">
 <input id="modello" placeholder="Nome del modello" autocomplete="off" autocapitalize="off">
+<label style="display:block;margin-top:10px"><input type="checkbox" id="parola" style="width:auto"> Rispondi solo se dico Jarvis</label>
 </details>
 <script>
 const chat=document.getElementById("chat");
 const testo=document.getElementById("testo");
 const chiaveEl=document.getElementById("chiave");
 const modelloEl=document.getElementById("modello");
+const parolaEl=document.getElementById("parola");
+const btnVoce=document.getElementById("voce");
+const btnMic=document.getElementById("mic");
 let storia=[];
+let ascoltoAttivo=true;
+let inAscolto=false;
+let staParlando=false;
+let occupato=false;
+let idParla=0;
+
 function leggi(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}
 function salva(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 chiaveEl.value=leggi("jarvis_chiave","");
 modelloEl.value=leggi("jarvis_modello","gemini-3.5-flash-lite");
+parolaEl.checked=leggi("jarvis_parola","0")==="1";
 chiaveEl.onchange=function(){salva("jarvis_chiave",chiaveEl.value.trim())};
 modelloEl.onchange=function(){salva("jarvis_modello",modelloEl.value.trim())};
+parolaEl.onchange=function(){salva("jarvis_parola",parolaEl.checked?"1":"0")};
+
+let voceOn=leggi("jarvis_voce","1")==="1";
+function mostraVoce(){btnVoce.textContent=voceOn?"🔊":"🔇";}
+mostraVoce();
+function sblocca(){try{speechSynthesis.speak(new SpeechSynthesisUtterance(""));}catch(e){}}
+btnVoce.onclick=function(){
+  voceOn=!voceOn;
+  salva("jarvis_voce",voceOn?"1":"0");
+  mostraVoce();
+  if(voceOn){
+    sblocca();
+  }else{
+    try{speechSynthesis.cancel();}catch(e){}
+    idParla++;
+    staParlando=false;
+    avviaAscolto();
+  }
+};
+
+function parla(t){
+  if(!voceOn||!("speechSynthesis" in window))return;
+  speechSynthesis.cancel();
+  const mio=++idParla;
+  staParlando=true;
+  if(inAscolto&&rec){try{rec.stop();}catch(e){}}
+  const fine=function(){
+    if(mio!==idParla||!staParlando)return;
+    staParlando=false;
+    setTimeout(avviaAscolto,600);
+  };
+  const u=new SpeechSynthesisUtterance(t);
+  u.lang="it-IT";
+  const voci=speechSynthesis.getVoices().filter(function(v){return v.lang&&v.lang.indexOf("it")===0});
+  if(voci.length){u.voice=voci[0];}
+  u.onend=fine;
+  u.onerror=fine;
+  setTimeout(fine,t.length*90+4000);
+  speechSynthesis.speak(u);
+}
+
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null;
+function coloraMic(){btnMic.style.background=inAscolto?"#ff5a5a":"#00d4ff";}
+function avviaAscolto(){
+  if(!rec||!ascoltoAttivo||staParlando||inAscolto)return;
+  try{rec.start();}catch(e){}
+}
+if(!SR){
+  btnMic.style.display="none";
+  setTimeout(function(){aggiungi("jarvis","Questo browser non supporta il microfono. Scrivi i messaggi con la tastiera.");},500);
+}else{
+  rec=new SR();
+  rec.lang="it-IT";
+  rec.interimResults=false;
+  rec.continuous=false;
+  rec.onstart=function(){inAscolto=true;coloraMic();};
+  rec.onresult=function(e){
+    const t=e.results[0][0].transcript.trim();
+    if(!t)return;
+    if(parolaEl.checked&&!/jarvis/i.test(t))return;
+    testo.value=t;
+    invia();
+  };
+  rec.onend=function(){
+    inAscolto=false;
+    coloraMic();
+    if(ascoltoAttivo&&!staParlando){setTimeout(avviaAscolto,500);}
+  };
+  rec.onerror=function(e){
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+      ascoltoAttivo=false;
+      coloraMic();
+      aggiungi("jarvis","Il microfono è bloccato. Consentilo per questo sito nelle impostazioni di Safari, poi ricarica la pagina.");
+    }
+  };
+  btnMic.onclick=function(){
+    sblocca();
+    if(ascoltoAttivo&&!inAscolto){avviaAscolto();return;}
+    ascoltoAttivo=!ascoltoAttivo;
+    if(ascoltoAttivo){avviaAscolto();}else{try{rec.stop();}catch(e){}}
+    coloraMic();
+  };
+  avviaAscolto();
+  setTimeout(function(){
+    if(ascoltoAttivo&&!inAscolto&&!staParlando){
+      aggiungi("jarvis","Tocca una volta lo schermo per attivare il microfono.");
+    }
+  },1500);
+  document.addEventListener("click",function(){sblocca();avviaAscolto();},{once:true});
+}
+
 function aggiungi(classe,t){
   const d=document.createElement("div");
   d.className="msg "+classe;
@@ -58,11 +163,13 @@ function aggiungi(classe,t){
   return d;
 }
 async function invia(){
+  if(occupato)return;
   const domanda=testo.value.trim();
   if(!domanda)return;
   const chiave=chiaveEl.value.trim();
   const modello=modelloEl.value.trim();
   if(!chiave){aggiungi("jarvis","Inserisci prima la chiave API nelle Impostazioni qui sotto.");return;}
+  occupato=true;
   testo.value="";
   aggiungi("tu",domanda);
   storia.push({role:"user",parts:[{text:domanda}]});
@@ -72,7 +179,7 @@ async function invia(){
       method:"POST",
       headers:{"Content-Type":"application/json","x-goog-api-key":chiave},
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:"Sei Jarvis, un assistente personale in stile Iron Man. Rispondi sempre in italiano, in modo chiaro e conciso."}]},
+        systemInstruction:{parts:[{text:"Sei Jarvis, un assistente personale in stile Iron Man. Rispondi sempre in italiano, in modo chiaro e conciso, con frasi brevi adatte a essere lette ad alta voce."}]},
         contents:storia
       })
     });
@@ -81,13 +188,16 @@ async function invia(){
     const risposta=dati.candidates[0].content.parts.map(function(p){return p.text||""}).join("");
     attesa.textContent=risposta;
     storia.push({role:"model",parts:[{text:risposta}]});
+    parla(risposta);
   }catch(e){
     attesa.textContent="Errore: "+e.message;
     storia.pop();
+  }finally{
+    occupato=false;
   }
 }
-document.getElementById("vai").onclick=invia;
-testo.addEventListener("keydown",function(e){if(e.key==="Enter")invia();});
+document.getElementById("vai").onclick=function(){sblocca();invia();};
+testo.addEventListener("keydown",function(e){if(e.key==="Enter"){sblocca();invia();}});
 function aggiorna(){document.getElementById("ora").textContent=new Date().toLocaleTimeString("it-IT");}
 aggiorna();setInterval(aggiorna,1000);
 aggiungi("jarvis","Buongiorno. Sono Jarvis. Come posso aiutarla?");
