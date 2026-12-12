@@ -6,26 +6,44 @@
 <title>Jarvis</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#020b14;color:#7fdbff;font-family:Helvetica,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px}
-.core{width:90px;height:90px;border-radius:50%;border:3px solid #00d4ff;box-shadow:0 0 30px #00d4ff,inset 0 0 30px #00d4ff;animation:pulse 3s infinite ease-in-out}
-@keyframes pulse{50%{transform:scale(1.08)}}
-h1{letter-spacing:6px;font-weight:300;margin:16px 0 4px}
-#ora{font-size:18px;margin-bottom:12px}
-#chat{width:100%;max-width:700px;overflow-y:auto;border:1px solid #0a4a66;border-radius:12px;padding:12px;margin-bottom:12px;height:45vh}
-.msg{margin:8px 0;padding:10px 14px;border-radius:12px;line-height:1.4;white-space:pre-wrap}
-.tu{background:#0a2a3f;text-align:right}
-.jarvis{background:#06202e;border:1px solid #0a4a66}
-#riga{display:flex;gap:8px;width:100%;max-width:700px}
-input{background:#04141f;color:#cfefff;border:1px solid #0a4a66;border-radius:10px;padding:12px;font-size:16px}
+html,body{margin:0}
+body{min-height:100vh;background:radial-gradient(ellipse at center,#07203a 0%,#020b14 75%);color:#7fdbff;font-family:Helvetica,Arial,sans-serif;overflow-x:hidden}
+#rete{position:fixed;left:0;top:0;width:100%;height:100vh;z-index:0;display:block}
+#app{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:14px}
+.reattore{position:relative;width:110px;height:110px;flex:none}
+.reattore div{position:absolute;border-radius:50%}
+.r1{inset:0;border:2px dashed rgba(0,212,255,.6);animation:gira 14s linear infinite}
+.r2{inset:12px;border:3px solid transparent;border-top-color:#00d4ff;border-bottom-color:#00d4ff;animation:gira 5s linear infinite reverse}
+.r3{inset:28px;border:2px solid #00d4ff;box-shadow:0 0 25px #00d4ff,inset 0 0 20px #00d4ff;animation:pulse 3s infinite ease-in-out}
+.r4{inset:44px;background:radial-gradient(circle,#e6fbff,#00d4ff 60%,transparent 72%)}
+@keyframes gira{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{transform:scale(1.1)}}
+h1{letter-spacing:8px;font-weight:300;margin:10px 0 2px;font-size:28px;text-shadow:0 0 18px #00d4ff}
+#stato{font-size:12px;letter-spacing:4px;color:#5ad6ff;opacity:.9}
+#ora{font-size:16px;margin:4px 0 10px;color:#a9ecff}
+#chat{width:100%;max-width:720px;height:40vh;min-height:150px;overflow-y:auto;padding:12px;margin-bottom:12px;border:1px solid rgba(0,212,255,.4);border-radius:14px;background:rgba(2,14,24,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 0 25px rgba(0,212,255,.15),inset 0 0 25px rgba(0,212,255,.06)}
+.msg{margin:8px 0;padding:10px 14px;border-radius:12px;line-height:1.4;white-space:pre-wrap;max-width:90%}
+.tu{margin-left:auto;background:rgba(10,60,90,.55);border:1px solid rgba(0,212,255,.35);text-align:right}
+.jarvis{background:rgba(4,30,46,.6);border:1px solid rgba(0,212,255,.25)}
+#riga{display:flex;gap:8px;width:100%;max-width:720px}
+input{background:rgba(4,20,31,.8);color:#cfefff;border:1px solid rgba(0,212,255,.45);border-radius:10px;padding:12px;font-size:16px}
 #testo{flex:1;min-width:0}
-button{background:#00d4ff;color:#02202e;border:0;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:bold}
-details{width:100%;max-width:700px;margin-top:14px;font-size:14px}
+button{background:#00d4ff;color:#02202e;border:0;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:bold;box-shadow:0 0 14px rgba(0,212,255,.5)}
+details{width:100%;max-width:720px;margin-top:14px;font-size:14px}
 details input{width:100%;margin-top:8px}
+body[data-stato="parla"] .r3{border-color:#ffc450;box-shadow:0 0 25px #ffc450,inset 0 0 20px #ffc450}
+body[data-stato="parla"] .r2{border-top-color:#ffc450;border-bottom-color:#ffc450}
+body[data-stato="parla"] #stato{color:#ffc450}
+body[data-stato="ascolto"] .r3{border-color:#5affbe;box-shadow:0 0 25px #5affbe,inset 0 0 20px #5affbe}
+body[data-stato="ascolto"] #stato{color:#5affbe}
 </style>
 </head>
 <body>
-<div class="core"></div>
+<canvas id="rete"></canvas>
+<div id="app">
+<div class="reattore"><div class="r1"></div><div class="r2"></div><div class="r3"></div><div class="r4"></div></div>
 <h1>J.A.R.V.I.S.</h1>
+<div id="stato">SISTEMI OPERATIVI</div>
 <div id="ora"></div>
 <div id="chat"></div>
 <div id="riga">
@@ -38,8 +56,9 @@ details input{width:100%;margin-top:8px}
 <summary>Impostazioni</summary>
 <input id="chiave" type="password" placeholder="Incolla qui la chiave API" autocomplete="off" autocapitalize="off">
 <input id="modello" placeholder="Nome del modello" autocomplete="off" autocapitalize="off">
-<label style="display:block;margin-top:10px"><input type="checkbox" id="parola" style="width:auto"> Rispondi solo se dico Jarvis</label>
+<label style="display:block;margin-top:10px"><input type="checkbox" id="parola" style="width:auto;padding:0;margin-right:6px"> Rispondi solo se dico Jarvis</label>
 </details>
+</div>
 <script>
 const chat=document.getElementById("chat");
 const testo=document.getElementById("testo");
@@ -95,12 +114,15 @@ function parla(t){
   };
   const u=new SpeechSynthesisUtterance(t);
   u.lang="it-IT";
-  const voci=speechSynthesis.getVoices().filter(function(v){return v.lang&&v.lang.indexOf("it")===0});
-  if(voci.length){u.voice=voci[0];}
+  const voci=speechSynthesis.getVoices().filter(function(v){return v.lang&&v.lang.replace("_","-").indexOf("it")===0});
+  const scelta=voci.find(function(v){return /luca/i.test(v.name)&&/premium|enhanced|migliorata/i.test(v.name)})||voci.find(function(v){return /luca/i.test(v.name)})||voci[0];
+  if(scelta){u.voice=scelta;}
+  u.rate=0.95;
+  u.pitch=0.85;
   u.onend=fine;
   u.onerror=fine;
   setTimeout(fine,t.length*90+4000);
-  speechSynthesis.speak(u);
+  setTimeout(function(){speechSynthesis.speak(u);},400);
 }
 
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -151,7 +173,7 @@ if(!SR){
       aggiungi("jarvis","Tocca una volta lo schermo per attivare il microfono.");
     }
   },1500);
-  document.addEventListener("click",function(){sblocca();avviaAscolto();},{once:true});
+  document.addEventListener("click",function(){sblocca();parla("Buongiorno. Sono Jarvis. Come posso aiutarla?");avviaAscolto();},{once:true});
 }
 
 function aggiungi(classe,t){
@@ -201,6 +223,115 @@ testo.addEventListener("keydown",function(e){if(e.key==="Enter"){sblocca();invia
 function aggiorna(){document.getElementById("ora").textContent=new Date().toLocaleTimeString("it-IT");}
 aggiorna();setInterval(aggiorna,1000);
 aggiungi("jarvis","Buongiorno. Sono Jarvis. Come posso aiutarla?");
+
+/* ---- Rete di neuroni ---- */
+const cv=document.getElementById("rete");
+const cx=cv.getContext("2d");
+const D=150;
+let W=0,H=0,lw=0,nodi=[],impulsi=[];
+let stato="riposo";
+let statoVisto="";
+const colori={riposo:"0,212,255",ascolto:"90,255,190",pensa:"0,212,255",parla:"255,196,80"};
+const attivita={riposo:0.03,ascolto:0.07,pensa:0.3,parla:0.16};
+const etichette={riposo:"SISTEMI OPERATIVI",ascolto:"IN ASCOLTO",pensa:"ELABORAZIONE",parla:"RISPOSTA IN CORSO"};
+function ridimensiona(){
+  const w=window.innerWidth;
+  if(nodi.length&&Math.abs(w-lw)<50)return;
+  lw=w;
+  const dpr=window.devicePixelRatio||1;
+  W=w;H=window.innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;
+  cx.setTransform(dpr,0,0,dpr,0,0);
+  const n=Math.max(35,Math.min(90,Math.floor(W*H/14000)));
+  nodi=[];
+  for(let i=0;i<n;i++){
+    nodi.push({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-0.5)*0.35,vy:(Math.random()-0.5)*0.35,r:1.5+Math.random()*2.2,f:Math.random()*6.28,fl:0});
+  }
+  impulsi=[];
+}
+function nuovoImpulso(i,escludi){
+  const a=nodi[i];
+  const c=[];
+  for(let j=0;j<nodi.length;j++){
+    if(j===i||j===escludi)continue;
+    const dx=a.x-nodi[j].x,dy=a.y-nodi[j].y;
+    if(dx*dx+dy*dy<D*D)c.push(j);
+  }
+  if(!c.length)return;
+  impulsi.push({a:i,b:c[Math.floor(Math.random()*c.length)],p:0,v:0.015+Math.random()*0.03});
+}
+function frame(t){
+  if(staParlando){stato="parla";}
+  else if(occupato){stato="pensa";}
+  else if(inAscolto){stato="ascolto";}
+  else{stato="riposo";}
+  if(stato!==statoVisto){
+    statoVisto=stato;
+    document.body.setAttribute("data-stato",stato);
+    document.getElementById("stato").textContent=etichette[stato];
+  }
+  const col=colori[stato];
+  cx.clearRect(0,0,W,H);
+  for(let i=0;i<nodi.length;i++){
+    const n=nodi[i];
+    n.x+=n.vx;n.y+=n.vy;
+    if(n.x<0||n.x>W)n.vx*=-1;
+    if(n.y<0||n.y>H)n.vy*=-1;
+  }
+  cx.lineWidth=1;
+  for(let i=0;i<nodi.length;i++){
+    for(let j=i+1;j<nodi.length;j++){
+      const a=nodi[i],b=nodi[j];
+      const dx=a.x-b.x,dy=a.y-b.y;
+      const d=Math.sqrt(dx*dx+dy*dy);
+      if(d<D){
+        cx.strokeStyle="rgba(0,212,255,"+(0.3*(1-d/D))+")";
+        cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.stroke();
+      }
+    }
+  }
+  if(Math.random()<attivita[stato]&&impulsi.length<150){
+    nuovoImpulso(Math.floor(Math.random()*nodi.length),-1);
+  }
+  for(let k=impulsi.length-1;k>=0;k--){
+    const p=impulsi[k];
+    p.p+=p.v;
+    const a=nodi[p.a],b=nodi[p.b];
+    if(p.p>=1){
+      b.fl=1;
+      impulsi.splice(k,1);
+      if(Math.random()<0.7&&impulsi.length<150){nuovoImpulso(p.b,p.a);}
+      continue;
+    }
+    const x=a.x+(b.x-a.x)*p.p,y=a.y+(b.y-a.y)*p.p;
+    cx.fillStyle="rgba("+col+",0.3)";
+    cx.beginPath();cx.arc(x,y,6,0,6.283);cx.fill();
+    cx.fillStyle="rgba("+col+",1)";
+    cx.beginPath();cx.arc(x,y,2.4,0,6.283);cx.fill();
+  }
+  for(let i=0;i<nodi.length;i++){
+    const n=nodi[i];
+    const pulsa=1+0.3*Math.sin(t/700+n.f);
+    cx.fillStyle="rgba("+col+","+(0.12+0.3*n.fl)+")";
+    cx.beginPath();cx.arc(n.x,n.y,n.r*3.2*pulsa+n.fl*8,0,6.283);cx.fill();
+    cx.fillStyle="rgba(190,242,255,"+(0.75+0.25*n.fl)+")";
+    cx.beginPath();cx.arc(n.x,n.y,n.r*pulsa,0,6.283);cx.fill();
+    n.fl*=0.92;
+  }
+  requestAnimationFrame(frame);
+}
+window.addEventListener("resize",ridimensiona);
+document.addEventListener("pointerdown",function(e){
+  let m=-1,md=1e9;
+  for(let i=0;i<nodi.length;i++){
+    const dx=nodi[i].x-e.clientX,dy=nodi[i].y-e.clientY;
+    const d=dx*dx+dy*dy;
+    if(d<md){md=d;m=i;}
+  }
+  if(m>=0){nodi[m].fl=1;nuovoImpulso(m,-1);nuovoImpulso(m,-1);}
+});
+ridimensiona();
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
