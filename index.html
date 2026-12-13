@@ -35,6 +35,9 @@ body{background:radial-gradient(ellipse at 50% 40%,#08233f 0%,#020b14 75%);color
 .row span:last-child{color:#d8f7ff;text-align:right;word-break:break-all}
 .cmd{font:12px "Courier New",monospace;padding:3px 0;color:#8fdcf5}
 .cmd b{color:#5affbe;font-weight:400}
+#lista{max-height:110px;overflow-y:auto;font-size:12px;line-height:1.35}
+.ric{padding:3px 0;color:#d8f7ff;border-bottom:1px dashed rgba(0,212,255,.15)}
+.ric:before{content:"◆ ";color:#ffc450}
 #grafico{width:100%;height:56px;display:block}
 #chatp{grid-area:chat;display:flex;flex-direction:column}
 #msgs{height:clamp(70px,15vh,150px);overflow-y:auto;font-size:14px;line-height:1.4}
@@ -77,6 +80,7 @@ body[data-stato="pausa"] #stato{color:#9fb4c0}
 <div class="pan"><h3><span>ORA LOCALE</span><span>CET</span></h3>
 <div class="ora"><span id="tm">--:--</span><span id="sc">--</span></div>
 <div id="dt"></div></div>
+<div class="pan extra"><h3><span>MEMORIA A LUNGO TERMINE</span><span id="nricordi">0</span></h3><div id="lista"></div></div>
 <div class="pan extra"><h3><span>ATTIVITÀ NEURALE</span><span id="impn">0</span></h3><canvas id="grafico"></canvas></div>
 <div class="pan extra"><h3><span>SESSIONE</span></h3>
 <div class="row"><span>MESSAGGI</span><span id="v_msg">0</span></div>
@@ -95,8 +99,11 @@ body[data-stato="pausa"] #stato{color:#9fb4c0}
 <div class="row"><span>STATO</span><span id="v_cerv">-</span></div></div>
 <div class="pan extra"><h3><span>COMANDI</span></h3>
 <div class="cmd"><b>tocca il nucleo</b> · stop / pausa</div>
-<div class="cmd"><b>disattiva la voce</b></div>
-<div class="cmd"><b>attiva la voce</b></div>
+<div class="cmd"><b>ricorda che</b> ...</div>
+<div class="cmd"><b>cosa ricordi</b></div>
+<div class="cmd"><b>dimentica</b> ... / tutto</div>
+<div class="cmd"><b>nuova conversazione</b></div>
+<div class="cmd"><b>disattiva / attiva la voce</b></div>
 <div class="cmd"><b>pausa ascolto</b></div></div>
 </div>
 <div id="chatp" class="pan">
@@ -126,6 +133,8 @@ const modelloEl=$("modello");
 const parolaEl=$("parola");
 const voceChk=$("voceChk");
 let storia=[];
+let ricordi=[];
+let confermaCancella=0;
 let ascoltoAttivo=true;
 let inAscolto=false;
 let staParlando=false;
@@ -148,6 +157,50 @@ modelloEl.onchange=function(){salva("jarvis_modello",modelloEl.value.trim())};
 parolaEl.onchange=function(){salva("jarvis_parola",parolaEl.checked?"1":"0")};
 $("gear").onclick=function(){$("imp").classList.toggle("on");};
 $("chiudi").onclick=function(){$("imp").classList.remove("on");};
+
+/* ---- Memoria ---- */
+try{ricordi=JSON.parse(leggi("jarvis_ricordi","[]"));}catch(e){ricordi=[];}
+if(!Array.isArray(ricordi)){ricordi=[];}
+try{storia=JSON.parse(leggi("jarvis_storia","[]"));}catch(e){storia=[];}
+if(!Array.isArray(storia)){storia=[];}
+function mostraRicordi(){
+  const el=$("lista");
+  el.textContent="";
+  if(!ricordi.length){
+    const v=document.createElement("div");
+    v.className="ric";
+    v.textContent="Nessun ricordo. Dica: ricorda che...";
+    el.appendChild(v);
+  }
+  for(let i=0;i<ricordi.length;i++){
+    const d=document.createElement("div");
+    d.className="ric";
+    d.textContent=ricordi[i];
+    el.appendChild(d);
+  }
+  $("nricordi").textContent=ricordi.length;
+}
+function salvaRicordi(){
+  salva("jarvis_ricordi",JSON.stringify(ricordi));
+  mostraRicordi();
+}
+function salvaStoria(){
+  while(storia.length>20){storia.shift();}
+  salva("jarvis_storia",JSON.stringify(storia));
+}
+function istruzioni(){
+  const d=new Date();
+  let s="Sei Jarvis, un assistente personale in stile Iron Man. Rispondi sempre in italiano, con frasi brevi e chiare adatte a essere lette ad alta voce. Non usare mai markdown, elenchi puntati, asterischi, titoli o emoji: scrivi solo testo semplice.";
+  s+=" Adesso sono le "+d.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})+" di "+d.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+".";
+  if(ricordi.length){
+    s+=" Informazioni che l'utente ti ha chiesto di ricordare (usale quando sono utili, senza ripeterle inutilmente): "+ricordi.join("; ")+".";
+  }
+  return s;
+}
+function rispondi(t){
+  aggiungi("jarvis",t);
+  parla(t);
+}
 
 function sblocca(){try{speechSynthesis.speak(new SpeechSynthesisUtterance(""));}catch(e){}}
 function impostaVoce(v){
@@ -204,9 +257,76 @@ function parla(t){
 }
 
 function comando(s){
-  const t=s.toLowerCase().replace(/[.,!?']/g," ").replace(/\s+/g," ").trim();
+  const orig=s.trim();
+  const t=orig.toLowerCase().replace(/[.,!?']/g," ").replace(/\s+/g," ").trim();
+  if(confermaCancella&&Date.now()<confermaCancella){
+    confermaCancella=0;
+    if(/^(si|sì|conferma)( |$)/.test(t)){
+      ricordi=[];
+      salvaRicordi();
+      rispondi("Ho cancellato tutti i ricordi.");
+      return true;
+    }
+    if(/^(no|annulla)( |$)/.test(t)){
+      rispondi("Va bene, non cancello nulla.");
+      return true;
+    }
+  }
+  let m=orig.match(/^(?:jarvis[ ,]+)?(?:ricorda|ricordati|memorizza|segna|annota)(?:\s+che|\s+di)?\s+(.+)$/i);
+  if(m){
+    const f=m[1].trim().replace(/[.!?]+$/,"").slice(0,300);
+    if(/password|parola d ordine|\bpin\b|carta di credito|\biban\b|\d{12,}/i.test(f.replace(/'/g," "))){
+      rispondi("Per sicurezza non memorizzo password, PIN o numeri di carta.");
+      return true;
+    }
+    if(f){
+      if(ricordi.length>=50){ricordi.shift();}
+      ricordi.push(f);
+      salvaRicordi();
+      rispondi("Annotato: "+f+".");
+      return true;
+    }
+  }
+  if(/(cosa|che cosa) ricordi|cosa sai di me|elenca i ricordi|mostra (la )?memoria|leggi (la )?memoria/.test(t)){
+    if(!ricordi.length){
+      rispondi("Non ho ancora nessun ricordo.");
+    }else{
+      rispondi("Ricordo "+ricordi.length+(ricordi.length===1?" cosa: ":" cose: ")+ricordi.join(". ")+".");
+    }
+    return true;
+  }
+  if(/(nuova conversazione|dimentica la conversazione|cancella la conversazione|azzera la conversazione)/.test(t)){
+    storia=[];
+    salva("jarvis_storia","[]");
+    chat.textContent="";
+    rispondi("Conversazione azzerata. I ricordi restano.");
+    return true;
+  }
+  if(/^(?:jarvis )?(dimentica|cancella) (tutto|tutti i ricordi|la memoria)/.test(t)){
+    confermaCancella=Date.now()+20000;
+    rispondi("Vuole davvero cancellare tutti i ricordi? Dica sì per confermare.");
+    return true;
+  }
+  m=orig.match(/^(?:jarvis[ ,]+)?(?:dimentica|cancella)(?:\s+che|\s+di)?\s+(.+)$/i);
+  if(m){
+    const q=m[1].trim().toLowerCase().replace(/[.!?]+$/,"");
+    if(q.length<3){
+      rispondi("Mi dica meglio cosa devo dimenticare.");
+      return true;
+    }
+    const prima=ricordi.length;
+    ricordi=ricordi.filter(function(r){return r.toLowerCase().indexOf(q)===-1;});
+    const tolti=prima-ricordi.length;
+    if(tolti>0){
+      salvaRicordi();
+      rispondi(tolti===1?"Ho dimenticato un ricordo.":"Ho dimenticato "+tolti+" ricordi.");
+    }else{
+      rispondi("Non ho trovato ricordi con questa parola.");
+    }
+    return true;
+  }
   if(/(disattiva|spegni) (la )?voce/.test(t)){impostaVoce(false);aggiungi("jarvis","Voce disattivata.");return true;}
-  if(/(attiva|accendi) (la )?voce/.test(t)){impostaVoce(true);aggiungi("jarvis","Voce attivata.");parla("Voce attivata.");return true;}
+  if(/(attiva|accendi) (la )?voce/.test(t)){impostaVoce(true);rispondi("Voce attivata.");return true;}
   if(/(pausa|ferma|sospendi) (l )?ascolto/.test(t)){
     ascoltoAttivo=false;
     try{if(rec)rec.stop();}catch(e){}
@@ -328,7 +448,7 @@ async function invia(domanda){
       method:"POST",
       headers:{"Content-Type":"application/json","x-goog-api-key":chiave},
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:"Sei Jarvis, un assistente personale in stile Iron Man. Rispondi sempre in italiano, con frasi brevi e chiare adatte a essere lette ad alta voce. Non usare mai markdown, elenchi puntati, asterischi, titoli o emoji: scrivi solo testo semplice."}]},
+        systemInstruction:{parts:[{text:istruzioni()}]},
         contents:storia
       })
     });
@@ -338,6 +458,7 @@ async function invia(domanda){
     const risposta=dati.candidates[0].content.parts.map(function(p){return p.text||""}).join("");
     mostra(attesa,pulisciVista(risposta));
     storia.push({role:"model",parts:[{text:risposta}]});
+    salvaStoria();
     parla(risposta);
   }catch(e){
     mostra(attesa,"Errore: "+e.message);
@@ -368,6 +489,16 @@ function aggiorna(){
 }
 aggiorna();
 setInterval(aggiorna,1000);
+mostraRicordi();
+(function ripristina(){
+  const ultimi=storia.slice(-8);
+  for(let i=0;i<ultimi.length;i++){
+    const m=ultimi[i];
+    if(m&&m.parts&&m.parts[0]&&m.parts[0].text){
+      aggiungi(m.role==="user"?"tu":"jarvis",pulisciVista(m.parts[0].text));
+    }
+  }
+})();
 aggiungi("jarvis","Buongiorno. Sono Jarvis. Come posso aiutarla?");
 
 /* ---- Rete di neuroni e nucleo ---- */
